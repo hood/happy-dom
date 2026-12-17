@@ -2458,6 +2458,7 @@ export default class BrowserWindow extends EventTarget implements INodeJSGlobal 
 		// We can group timeouts with a delay of 0 into one timeout to improve performance.
 		// Grouping timeouts will also improve the performance of the async task manager.
 		// It also makes the async task manager more stable as many timeouts may cause waitUntilComplete() to be resolved too early.
+		// The group is run with setImmediate(), as a Node.js timeout waits at least 1ms while browsers run a zero delay timeout right away.
 		if (!delay) {
 			const zeroDelayTimeout = this.#zeroDelayTimeout;
 
@@ -2467,9 +2468,9 @@ export default class BrowserWindow extends EventTarget implements INodeJSGlobal 
 					(!settings.disableErrorCapturing &&
 						settings.errorCapture === BrowserErrorCaptureEnum.tryAndCatch);
 
-				const id = TIMER.setTimeout(() => {
-					// We need to call endTimer() before the callback as the callback might throw an error.
-					this.#browserFrame[PropertySymbol.asyncTaskManager].endTimer(id);
+				const id = TIMER.setImmediate(() => {
+					// We need to call endImmediate() before the callback as the callback might throw an error.
+					this.#browserFrame[PropertySymbol.asyncTaskManager].endImmediate(id);
 					const timeouts = zeroDelayTimeout.timeouts!;
 					zeroDelayTimeout.timeouts = null;
 					for (const timeout of timeouts) {
@@ -2487,10 +2488,10 @@ export default class BrowserWindow extends EventTarget implements INodeJSGlobal 
 							timeout.callback();
 						}
 					}
-				}, 0);
+				});
 
 				zeroDelayTimeout.timeouts = [];
-				this.#browserFrame[PropertySymbol.asyncTaskManager].startTimer(id);
+				this.#browserFrame[PropertySymbol.asyncTaskManager].startImmediate(id);
 			}
 
 			const timeout = new Timeout(() => callback(...args));

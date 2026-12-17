@@ -1588,6 +1588,15 @@ describe('BrowserWindow', () => {
 			});
 		});
 
+		it('Runs a timeout without delay before a timeout with a delay that was set earlier.', async () => {
+			const order: string[] = [];
+			window.setTimeout(() => order.push('1ms'), 1);
+			window.setTimeout(() => order.push('0ms'));
+			window.setTimeout(() => order.push('no delay'), 0);
+			await browserFrame.waitUntilComplete();
+			expect(order).toEqual(['0ms', 'no delay', '1ms']);
+		});
+
 		it('Sets a timeout with single argument.', async () => {
 			await new Promise((resolve) => {
 				const callbackArgumentOne = 'hello';
