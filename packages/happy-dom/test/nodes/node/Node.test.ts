@@ -169,6 +169,31 @@ describe('Node', () => {
 
 			expect(span2.previousSibling).toBe(text);
 		});
+
+		it('Returns previous sibling after the child nodes have changed.', () => {
+			const div = document.createElement('div');
+			div.innerHTML = '<a></a><b></b><i></i><u></u>';
+			const [a, b, i, u] = Array.from(div.childNodes);
+
+			expect(u.previousSibling).toBe(i);
+			expect(i.previousSibling).toBe(b);
+			expect(b.previousSibling).toBe(a);
+			expect(a.previousSibling).toBe(null);
+
+			const span = document.createElement('span');
+			div.insertBefore(span, b);
+			div.removeChild(i);
+
+			expect(u.previousSibling).toBe(b);
+			expect(b.previousSibling).toBe(span);
+			expect(span.previousSibling).toBe(a);
+			expect(i.previousSibling).toBe(null);
+
+			const form = document.createElement('form');
+			div.insertBefore(form, u);
+			expect(u.previousSibling).toBe(form);
+			expect(form.previousSibling).toBe(b);
+		});
 	});
 
 	describe('get nextSibling()', () => {
@@ -183,6 +208,33 @@ describe('Node', () => {
 			div.appendChild(span2);
 
 			expect(text.nextSibling).toBe(span2);
+		});
+
+		it('Returns next sibling after the child nodes have changed.', () => {
+			const div = document.createElement('div');
+			div.innerHTML = '<a></a>text<b></b><i></i>';
+			const [a, text, b, i] = Array.from(div.childNodes);
+
+			expect(a.nextSibling).toBe(text);
+			expect(text.nextSibling).toBe(b);
+			expect(b.nextSibling).toBe(i);
+			expect(i.nextSibling).toBe(null);
+
+			div.removeChild(a);
+			div.insertBefore(a, i);
+			const other = document.createElement('div');
+			other.appendChild(text);
+
+			expect(b.nextSibling).toBe(a);
+			expect(a.nextSibling).toBe(i);
+			expect(i.nextSibling).toBe(null);
+			expect(text.nextSibling).toBe(null);
+			expect(div.firstChild?.nextSibling).toBe(a);
+
+			const select = document.createElement('select');
+			div.insertBefore(select, b);
+			expect(select.nextSibling).toBe(b);
+			expect(div.firstChild).toBe(select);
 		});
 	});
 

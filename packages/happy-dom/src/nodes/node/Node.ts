@@ -93,6 +93,7 @@ export default class Node extends EventTarget {
 		computedStyle: ICachedComputedStyleResult | null;
 	};
 	public declare [PropertySymbol.affectsCache]: ICachedResult[];
+	public declare [PropertySymbol.indexInParent]: number;
 
 	// Needs to be implemented by the sub-class
 	public declare [PropertySymbol.proxy]: Element | null;
@@ -137,6 +138,7 @@ export default class Node extends EventTarget {
 			computedStyle: null
 		};
 		this[PropertySymbol.affectsCache] = [];
+		this[PropertySymbol.indexInParent] = -1;
 
 		// Window injected by WindowContextClassExtender (used when the Node can be created using "new" keyword)
 		if (this[PropertySymbol.window]) {
@@ -266,9 +268,11 @@ export default class Node extends EventTarget {
 	public get previousSibling(): Node | null {
 		if (this[PropertySymbol.parentNode]) {
 			const nodeArray = this[PropertySymbol.parentNode][PropertySymbol.nodeArray];
-			const index = nodeArray.indexOf(this[PropertySymbol.proxy] || this);
+			const index = Node.getIndexInParent(this, nodeArray);
 			if (index > 0) {
-				return nodeArray[index - 1];
+				const sibling = nodeArray[index - 1];
+				sibling[PropertySymbol.indexInParent] = index - 1;
+				return sibling;
 			}
 		}
 		return null;
@@ -282,9 +286,11 @@ export default class Node extends EventTarget {
 	public get nextSibling(): Node | null {
 		if (this[PropertySymbol.parentNode]) {
 			const nodeArray = this[PropertySymbol.parentNode][PropertySymbol.nodeArray];
-			const index = nodeArray.indexOf(this[PropertySymbol.proxy] || this);
+			const index = Node.getIndexInParent(this, nodeArray);
 			if (index > -1 && index + 1 < nodeArray.length) {
-				return nodeArray[index + 1];
+				const sibling = nodeArray[index + 1];
+				sibling[PropertySymbol.indexInParent] = index + 1;
+				return sibling;
 			}
 		}
 		return null;
@@ -873,6 +879,28 @@ export default class Node extends EventTarget {
 				max--;
 			}
 		}
+	}
+
+	/**
+	 * Returns the index of a node in the child nodes of its parent.
+	 *
+	 * The index found in the last lookup is checked first, so that walking through siblings doesn't have to search the child nodes array for every step. The child nodes may have changed since then, so the index is only used if it still points to the node.
+	 *
+	 * @param node Node.
+	 * @param nodeArray Child nodes of the parent.
+	 * @returns Index or -1 if not found.
+	 */
+	private static getIndexInParent(node: Node, nodeArray: Node[]): number {
+		const self = node[PropertySymbol.proxy] || node;
+		const index = node[PropertySymbol.indexInParent];
+
+		if (nodeArray[index] === self) {
+			return index;
+		}
+
+		const foundIndex = nodeArray.indexOf(self);
+		node[PropertySymbol.indexInParent] = foundIndex;
+		return foundIndex;
 	}
 
 	/**
