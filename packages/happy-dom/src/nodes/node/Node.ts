@@ -88,11 +88,13 @@ export default class Node extends EventTarget {
 		matches: Map<string, ICachedMatchesResult>;
 		elementsByTagName: Map<string, ICachedElementsByTagNameResult>;
 		elementsByTagNameNS: Map<string, ICachedElementsByTagNameResult>;
+		elementsByClassName: Map<string, ICachedElementsByTagNameResult>;
 		elementByTagName: Map<string, ICachedElementByTagNameResult>;
 		elementById: Map<string, ICachedElementByIdResult>;
 		computedStyle: ICachedComputedStyleResult | null;
 	};
 	public declare [PropertySymbol.affectsCache]: ICachedResult[];
+	public declare [PropertySymbol.affectsCacheOnChildListChange]: ICachedResult[];
 
 	// Needs to be implemented by the sub-class
 	public declare [PropertySymbol.proxy]: Element | null;
@@ -132,11 +134,13 @@ export default class Node extends EventTarget {
 			matches: new Map(),
 			elementsByTagName: new Map(),
 			elementsByTagNameNS: new Map(),
+			elementsByClassName: new Map(),
 			elementByTagName: new Map(),
 			elementById: new Map(),
 			computedStyle: null
 		};
 		this[PropertySymbol.affectsCache] = [];
+		this[PropertySymbol.affectsCacheOnChildListChange] = [];
 
 		// Window injected by WindowContextClassExtender (used when the Node can be created using "new" keyword)
 		if (this[PropertySymbol.window]) {
@@ -834,7 +838,10 @@ export default class Node extends EventTarget {
 	 * @param record Mutation record.
 	 */
 	public [PropertySymbol.reportMutation](record: MutationRecord): void {
-		this[PropertySymbol.clearCache]();
+		// Changing an attribute other than "class" can't change which elements are in a collection by tag name or class name, so those are kept.
+		this[PropertySymbol.clearCache](
+			record.type === MutationTypeEnum.attributes && record.attributeName !== 'class'
+		);
 
 		const mutationListeners = this[PropertySymbol.mutationListeners];
 
@@ -877,8 +884,10 @@ export default class Node extends EventTarget {
 
 	/**
 	 * Clears query selector cache.
+	 *
+	 * @param [keepChildListCache] Keeps cached results that are only affected by changes to child nodes (e.g. getElementsByTagName()).
 	 */
-	public [PropertySymbol.clearCache](): void {
+	public [PropertySymbol.clearCache](keepChildListCache = false): void {
 		const cache = this[PropertySymbol.cache];
 
 		if (cache.querySelector.size) {
@@ -908,31 +917,51 @@ export default class Node extends EventTarget {
 			cache.matches = new Map();
 		}
 
-		if (cache.elementsByTagName.size) {
-			for (const item of cache.elementsByTagName.values()) {
-				if (item.result) {
-					item.result = null;
+		if (!keepChildListCache) {
+			if (cache.elementsByTagName.size) {
+				for (const item of cache.elementsByTagName.values()) {
+					if (item.result) {
+						item.result = null;
+					}
 				}
+				cache.elementsByTagName = new Map();
 			}
-			cache.elementsByTagName = new Map();
-		}
 
-		if (cache.elementsByTagNameNS.size) {
-			for (const item of cache.elementsByTagNameNS.values()) {
-				if (item.result) {
-					item.result = null;
+			if (cache.elementsByTagNameNS.size) {
+				for (const item of cache.elementsByTagNameNS.values()) {
+					if (item.result) {
+						item.result = null;
+					}
 				}
+				cache.elementsByTagNameNS = new Map();
 			}
-			cache.elementsByTagNameNS = new Map();
-		}
 
-		if (cache.elementByTagName.size) {
-			for (const item of cache.elementByTagName.values()) {
-				if (item.result) {
+			if (cache.elementsByClassName.size) {
+				for (const item of cache.elementsByClassName.values()) {
+					if (item.result) {
+						item.result = null;
+					}
+				}
+				cache.elementsByClassName = new Map();
+			}
+
+			if (cache.elementByTagName.size) {
+				for (const item of cache.elementByTagName.values()) {
+					if (item.result) {
+						item.result = null;
+					}
+				}
+				cache.elementByTagName = new Map();
+			}
+
+			const affectsCacheOnChildListChange = this[PropertySymbol.affectsCacheOnChildListChange];
+
+			if (affectsCacheOnChildListChange.length) {
+				for (const item of affectsCacheOnChildListChange) {
 					item.result = null;
 				}
+				this[PropertySymbol.affectsCacheOnChildListChange] = [];
 			}
-			cache.elementByTagName = new Map();
 		}
 
 		if (cache.elementById.size) {

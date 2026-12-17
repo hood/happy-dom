@@ -191,6 +191,46 @@ describe('ParentNodeUtility', () => {
 			expect(div.getElementsByClassName(unicodeClassName)[0]).toBe(element);
 			expect(document.getElementsByClassName(unicodeClassName)[0]).toBe(element);
 		});
+
+		it('Returns an empty collection for an empty class name.', () => {
+			const parent = document.createElement('div');
+			parent.innerHTML = '<span class="a"></span>';
+
+			expect(ParentNodeUtility.getElementsByClassName(parent, '').length).toBe(0);
+			expect(ParentNodeUtility.getElementsByClassName(parent, '  ').length).toBe(0);
+		});
+
+		it('Updates the live collection when the DOM changes.', () => {
+			const parent = document.createElement('div');
+			parent.innerHTML = '<span class="a"></span><span class="b"><i class="a"></i></span>';
+			const [first, second] = Array.from(parent.children);
+			const nested = second.children[0];
+			const collection = ParentNodeUtility.getElementsByClassName(parent, 'a');
+
+			expect(Array.from(collection)).toEqual([first, nested]);
+
+			// Other attributes don't affect the collection.
+			first.setAttribute('data-test', '1');
+			nested.id = 'nested';
+			expect(Array.from(collection)).toEqual([first, nested]);
+
+			first.classList.remove('a');
+			expect(Array.from(collection)).toEqual([nested]);
+
+			second.className = 'a b';
+			expect(Array.from(collection)).toEqual([second, nested]);
+
+			second.removeAttribute('class');
+			expect(Array.from(collection)).toEqual([nested]);
+
+			const added = document.createElement('b');
+			added.className = 'a';
+			nested.appendChild(added);
+			expect(Array.from(collection)).toEqual([nested, added]);
+
+			second.removeChild(nested);
+			expect(Array.from(collection)).toEqual([]);
+		});
 	});
 
 	describe('getElementsByTagName()', () => {
@@ -265,6 +305,30 @@ describe('ParentNodeUtility', () => {
 
 			expect(clipPathElements.length).toBe(1);
 			expect(clipPathElements[0]).toBe(clipPath);
+		});
+
+		it('Updates the live collection when the DOM changes.', () => {
+			const parent = document.createElement('div');
+			parent.innerHTML = '<span></span><p><span></span></p>';
+			const [first, paragraph] = Array.from(parent.children);
+			const nested = paragraph.children[0];
+			const collection = ParentNodeUtility.getElementsByTagName(parent, 'span');
+
+			expect(Array.from(collection)).toEqual([first, nested]);
+
+			first.setAttribute('class', 'test');
+			nested.setAttribute('data-test', '1');
+			expect(Array.from(collection)).toEqual([first, nested]);
+
+			const added = document.createElement('span');
+			paragraph.insertBefore(added, nested);
+			expect(Array.from(collection)).toEqual([first, added, nested]);
+
+			parent.removeChild(first);
+			expect(Array.from(collection)).toEqual([added, nested]);
+
+			paragraph.innerHTML = '';
+			expect(Array.from(collection)).toEqual([]);
 		});
 	});
 
@@ -380,6 +444,21 @@ describe('ParentNodeUtility', () => {
 			div.id = <string>(<unknown>12345);
 
 			expect(ParentNodeUtility.getElementById(parent, <string>(<unknown>12345))).toEqual(div);
+		});
+
+		it('Returns the new element when an ID attribute has changed.', () => {
+			const parent = document.createElement('div');
+			parent.innerHTML = '<span id="a"></span><b></b>';
+			const [span, b] = Array.from(parent.children);
+
+			expect(ParentNodeUtility.getElementById(parent, 'a')).toBe(span);
+			expect(ParentNodeUtility.getElementById(parent, 'b')).toBe(null);
+
+			span.id = 'c';
+			b.id = 'a';
+
+			expect(ParentNodeUtility.getElementById(parent, 'a')).toBe(b);
+			expect(ParentNodeUtility.getElementById(parent, 'c')).toBe(span);
 		});
 	});
 });

@@ -5,7 +5,6 @@ import type Element from '../element/Element.js';
 import Node from '../node/Node.js';
 import NamespaceURI from '../../config/NamespaceURI.js';
 import HTMLCollection from '../element/HTMLCollection.js';
-import QuerySelector from '../../query-selector/QuerySelector.js';
 import type ICachedResult from '../node/ICachedResult.js';
 
 /**
@@ -83,13 +82,64 @@ export default class ParentNodeUtility {
 		parentNode: Element | DocumentFragment | Document,
 		className: string
 	): HTMLCollection<Element> {
-		return new HTMLCollection(
-			PropertySymbol.illegalConstructor,
-			() =>
-				QuerySelector.querySelectorAll(parentNode, `.${className.replace(/\s+/gm, '.')}`)[
-					PropertySymbol.items
-				]
-		);
+		const classNames = className.split(/\s+/).filter((name) => name);
+
+		const find = (
+			parent: Element | DocumentFragment | Document,
+			cachedResult: ICachedResult
+		): Element[] => {
+			const elements: Element[] = [];
+
+			for (const element of (<DocumentFragment>parent)[PropertySymbol.elementArray]) {
+				let isMatch = true;
+
+				for (const name of classNames) {
+					if (!element.classList.contains(name)) {
+						isMatch = false;
+						break;
+					}
+				}
+
+				if (isMatch) {
+					elements.push(element);
+				}
+
+				// Changes to the "class" attribute clears this cache as well (see Node[PropertySymbol.reportMutation]()).
+				element[PropertySymbol.affectsCacheOnChildListChange].push(cachedResult);
+
+				for (const foundElement of find(element, cachedResult)) {
+					elements.push(foundElement);
+				}
+			}
+
+			return elements;
+		};
+
+		const query = (): Element[] => {
+			if (!classNames.length) {
+				return [];
+			}
+
+			const cache = parentNode[PropertySymbol.cache].elementsByClassName;
+			const cachedItems = cache.get(className);
+
+			if (cachedItems?.result) {
+				const items = cachedItems.result.deref();
+				if (items) {
+					return items;
+				}
+			}
+
+			const cachedResult: ICachedResult = { result: null };
+			const items = find(parentNode, cachedResult);
+
+			cachedResult.result = new WeakRef(items);
+			cache.set(className, cachedResult);
+
+			return items;
+		};
+
+		return new HTMLCollection(PropertySymbol.illegalConstructor, query);
 	}
 
 	/**
@@ -117,7 +167,7 @@ export default class ParentNodeUtility {
 					elements.push(<T>element);
 				}
 
-				element[PropertySymbol.affectsCache].push(cachedResult);
+				element[PropertySymbol.affectsCacheOnChildListChange].push(cachedResult);
 
 				for (const foundElement of find(<Element>element, cachedResult)) {
 					elements.push(foundElement);
@@ -185,7 +235,7 @@ export default class ParentNodeUtility {
 					elements.push(<Element>element);
 				}
 
-				element[PropertySymbol.affectsCache].push(cachedResult);
+				element[PropertySymbol.affectsCacheOnChildListChange].push(cachedResult);
 
 				for (const foundElement of find(<Element>element, cachedResult)) {
 					elements.push(foundElement);
@@ -237,7 +287,7 @@ export default class ParentNodeUtility {
 			cachedResult: ICachedResult
 		): Element | null => {
 			for (const element of (<DocumentFragment>parent)[PropertySymbol.elementArray]) {
-				element[PropertySymbol.affectsCache].push(cachedResult);
+				element[PropertySymbol.affectsCacheOnChildListChange].push(cachedResult);
 
 				if (element[PropertySymbol.tagName] === upperTagName) {
 					return <Element>element;
